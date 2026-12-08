@@ -13,7 +13,8 @@ internal sealed record DemoResourceConfig(
     bool SupportsCreate = true,
     bool SupportsMutation = true,
     bool SupportsAssign = true,
-    bool SupportsSingleAssignmentDelete = false);
+    bool SupportsSingleAssignmentDelete = false,
+    bool SupportsIndividualAssignmentCreate = false);
 
 /// <summary>
 /// Static catalog of every Graph resource the app calls, mirroring the endpoints used across
@@ -29,8 +30,8 @@ internal static class DemoResourceCatalog
         new("deviceManagement", "deviceManagementScripts", "displayName", "#microsoft.graph.deviceManagementScript"),
         new("deviceManagement", "deviceHealthScripts", "displayName", "#microsoft.graph.deviceHealthScript"),
         new("deviceManagement", "deviceShellScripts", "displayName", "#microsoft.graph.deviceShellScript", SupportsSingleAssignmentDelete: true),
-        new("deviceManagement", "appleUserInitiatedEnrollmentProfiles", "displayName", "#microsoft.graph.appleUserInitiatedEnrollmentProfile", SupportsSingleAssignmentDelete: true),
-        new("deviceManagement", "windowsAutopilotDeploymentProfiles", "displayName", "#microsoft.graph.azureADWindowsAutopilotDeploymentProfile", SupportsSingleAssignmentDelete: true),
+        new("deviceManagement", "appleUserInitiatedEnrollmentProfiles", "displayName", "#microsoft.graph.appleUserInitiatedEnrollmentProfile", SupportsSingleAssignmentDelete: true, SupportsIndividualAssignmentCreate: true),
+        new("deviceManagement", "windowsAutopilotDeploymentProfiles", "displayName", "#microsoft.graph.azureADWindowsAutopilotDeploymentProfile", SupportsSingleAssignmentDelete: true, SupportsIndividualAssignmentCreate: true),
         new("deviceManagement", "windowsDriverUpdateProfiles", "displayName", "#microsoft.graph.windowsDriverUpdateProfile"),
         new("deviceManagement", "windowsFeatureUpdateProfiles", "displayName", "#microsoft.graph.windowsFeatureUpdateProfile"),
         new("deviceManagement", "windowsQualityUpdatePolicies", "displayName", "#microsoft.graph.windowsQualityUpdatePolicy"),

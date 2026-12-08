@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using InToolz.Graph.DemoMode;
+using InToolz.Graph.IntuneHelperClasses;
 using Microsoft.Graph.Beta;
 using Microsoft.Graph.Beta.Models;
 using Microsoft.Kiota.Abstractions.Authentication;
@@ -160,6 +161,154 @@ public class DemoModeTests
         var details = await GetMacOSShellScriptAssignmentDetailsAsync(graph.Client, scriptId);
         var assignment = Assert.Single(details!);
         Assert.Equal("All Devices", assignment.TargetType);
+    }
+
+    /// <summary>
+    /// Regression test for the deviceManagementScriptAssignments assign-body gap: the Graph SDK
+    /// serializes PowerShellScriptsHelper's assign call under the "deviceManagementScriptAssignments"
+    /// key, not "assignments"/"mobileAppAssignments". Before HandleAssign recognized that key, the
+    /// call still returned 204 but silently stored an empty list, wiping any existing assignment.
+    /// </summary>
+    [Fact]
+    public async Task AssignGroupsToPowerShellScript_PreexistingAssignment_MergesWithNewOne()
+    {
+        var graph = new DemoGraphTestClient();
+        var scriptId = Guid.NewGuid().ToString();
+        graph.Store.Add("deviceManagementScripts", new JsonObject
+        {
+            ["id"] = scriptId,
+            ["@odata.type"] = "#microsoft.graph.deviceManagementScript",
+            ["displayName"] = "Rename Local Admin Account.ps1"
+        });
+        var existingGroupId = Guid.NewGuid().ToString();
+        graph.Store.GetAssignments("deviceManagementScripts", scriptId).Add(new JsonObject
+        {
+            ["id"] = Guid.NewGuid().ToString(),
+            ["target"] = new JsonObject
+            {
+                ["@odata.type"] = "#microsoft.graph.groupAssignmentTarget",
+                ["groupId"] = existingGroupId
+            }
+        });
+        var newGroupId = Guid.NewGuid().ToString();
+
+        await PowerShellScriptsHelper.AssignGroupsToSinglePowerShellScript(scriptId, "Rename Local Admin Account.ps1", new List<string> { newGroupId }, graph.Client);
+
+        var details = await PowerShellScriptsHelper.GetPowerShellScriptAssignmentDetailsAsync(graph.Client, scriptId);
+        Assert.NotNull(details);
+        Assert.Equal(2, details!.Count);
+        Assert.Contains(details, a => a.GroupId == existingGroupId);
+        Assert.Contains(details, a => a.GroupId == newGroupId);
+    }
+
+    /// <summary>
+    /// Same bug class as above, but for the "deviceHealthScriptAssignments" key that Proactive
+    /// Remediation's assign call serializes to.
+    /// </summary>
+    [Fact]
+    public async Task AssignGroupsToProactiveRemediation_PreexistingAssignment_MergesWithNewOne()
+    {
+        var graph = new DemoGraphTestClient();
+        var scriptId = Guid.NewGuid().ToString();
+        graph.Store.Add("deviceHealthScripts", new JsonObject
+        {
+            ["id"] = scriptId,
+            ["@odata.type"] = "#microsoft.graph.deviceHealthScript",
+            ["displayName"] = "Detect and Fix Disk Space Issues"
+        });
+        var existingGroupId = Guid.NewGuid().ToString();
+        graph.Store.GetAssignments("deviceHealthScripts", scriptId).Add(new JsonObject
+        {
+            ["id"] = Guid.NewGuid().ToString(),
+            ["target"] = new JsonObject
+            {
+                ["@odata.type"] = "#microsoft.graph.groupAssignmentTarget",
+                ["groupId"] = existingGroupId
+            }
+        });
+        var newGroupId = Guid.NewGuid().ToString();
+
+        await ProactiveRemediationsHelper.AssignGroupsToSingleProactiveRemediation(scriptId, "Detect and Fix Disk Space Issues", new List<string> { newGroupId }, graph.Client);
+
+        var details = await ProactiveRemediationsHelper.GetProactiveRemediationAssignmentDetailsAsync(graph.Client, scriptId);
+        Assert.NotNull(details);
+        Assert.Equal(2, details!.Count);
+        Assert.Contains(details, a => a.GroupId == existingGroupId);
+        Assert.Contains(details, a => a.GroupId == newGroupId);
+    }
+
+    /// <summary>
+    /// Regression test for Autopilot profiles' assign path: they POST one new assignment at a
+    /// time straight to the bare ".../assignments" collection (no batch "/assign" action) because
+    /// the content type doesn't support batch assign. Before Demo Mode's router had a POST handler
+    /// for that bare collection path, every such POST 404'd and the whole assign call threw.
+    /// </summary>
+    [Fact]
+    public async Task AssignGroupsToWindowsAutoPilotProfile_PreexistingAssignment_MergesWithNewOne()
+    {
+        var graph = new DemoGraphTestClient();
+        var profileId = Guid.NewGuid().ToString();
+        graph.Store.Add("windowsAutopilotDeploymentProfiles", new JsonObject
+        {
+            ["id"] = profileId,
+            ["@odata.type"] = "#microsoft.graph.azureADWindowsAutopilotDeploymentProfile",
+            ["displayName"] = "Standard Autopilot - User-Driven"
+        });
+        var existingGroupId = Guid.NewGuid().ToString();
+        graph.Store.GetAssignments("windowsAutopilotDeploymentProfiles", profileId).Add(new JsonObject
+        {
+            ["id"] = Guid.NewGuid().ToString(),
+            ["target"] = new JsonObject
+            {
+                ["@odata.type"] = "#microsoft.graph.groupAssignmentTarget",
+                ["groupId"] = existingGroupId
+            }
+        });
+        var newGroupId = Guid.NewGuid().ToString();
+
+        await WindowsAutoPilotHelper.AssignGroupsToSingleWindowsAutoPilotProfile(profileId, "Standard Autopilot - User-Driven", new List<string> { newGroupId }, graph.Client);
+
+        var details = await WindowsAutoPilotHelper.GetWindowsAutoPilotAssignmentDetailsAsync(graph.Client, profileId);
+        Assert.NotNull(details);
+        Assert.Equal(2, details!.Count);
+        Assert.Contains(details, a => a.GroupId == existingGroupId);
+        Assert.Contains(details, a => a.GroupId == newGroupId);
+    }
+
+    /// <summary>
+    /// Same individual-POST bug class as the Autopilot test above, for Apple BYOD enrollment
+    /// profiles, which also don't support batch assign.
+    /// </summary>
+    [Fact]
+    public async Task AssignGroupsToAppleBYODEnrollmentProfile_PreexistingAssignment_MergesWithNewOne()
+    {
+        var graph = new DemoGraphTestClient();
+        var profileId = Guid.NewGuid().ToString();
+        graph.Store.Add("appleUserInitiatedEnrollmentProfiles", new JsonObject
+        {
+            ["id"] = profileId,
+            ["@odata.type"] = "#microsoft.graph.appleUserInitiatedEnrollmentProfile",
+            ["displayName"] = "Corporate BYOD Enrollment"
+        });
+        var existingGroupId = Guid.NewGuid().ToString();
+        graph.Store.GetAssignments("appleUserInitiatedEnrollmentProfiles", profileId).Add(new JsonObject
+        {
+            ["id"] = Guid.NewGuid().ToString(),
+            ["target"] = new JsonObject
+            {
+                ["@odata.type"] = "#microsoft.graph.groupAssignmentTarget",
+                ["groupId"] = existingGroupId
+            }
+        });
+        var newGroupId = Guid.NewGuid().ToString();
+
+        await AppleBYODEnrollmentProfileHelper.AssignGroupsToSingleAppleBYODEnrollmentProfile(profileId, "Corporate BYOD Enrollment", new List<string> { newGroupId }, graph.Client);
+
+        var details = await AppleBYODEnrollmentProfileHelper.GetAppleBYODAssignmentDetailsAsync(graph.Client, profileId);
+        Assert.NotNull(details);
+        Assert.Equal(2, details!.Count);
+        Assert.Contains(details, a => a.GroupId == existingGroupId);
+        Assert.Contains(details, a => a.GroupId == newGroupId);
     }
 
     private static void AddGroups(DemoGraphTestClient graph, string prefix, int count)
