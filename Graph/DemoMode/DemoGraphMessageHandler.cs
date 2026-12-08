@@ -99,6 +99,7 @@ internal sealed class DemoGraphMessageHandler : HttpMessageHandler
         {
             var id = Uri.UnescapeDataString(rest[0]);
             if (method == HttpMethod.Get) return HandleListAssignments(config, id, request);
+            if (method == HttpMethod.Post && config.SupportsIndividualAssignmentCreate) return HandleCreateAssignment(config, id, body);
         }
         else if (rest.Length == 2 && string.Equals(rest[1], "groupAssignments", StringComparison.OrdinalIgnoreCase))
         {
@@ -238,13 +239,30 @@ internal sealed class DemoGraphMessageHandler : HttpMessageHandler
         return JsonResponse(HttpStatusCode.OK, new JsonObject { ["value"] = value });
     }
 
+    /// <summary>
+    /// Handles a POST straight to the bare <c>.../assignments</c> collection, which Autopilot
+    /// Deployment Profiles and Apple BYOD enrollment profiles use instead of the <c>/assign</c>
+    /// action because those content types don't support batch assign — the app posts one new
+    /// assignment at a time and leaves existing ones alone. Appends rather than replacing, unlike
+    /// <see cref="HandleAssign"/>, and id-stamps the new entry the same way <see cref="HandleCreate"/> does.
+    /// </summary>
+    private HttpResponseMessage HandleCreateAssignment(DemoResourceConfig config, string id, string? body)
+    {
+        var node = ParseBody(body) as JsonObject ?? new JsonObject();
+        node["id"] ??= Guid.NewGuid().ToString();
+
+        _store.GetAssignments(config.CollectionSegment, id).Add(node);
+        return JsonResponse(HttpStatusCode.Created, node);
+    }
+
     private HttpResponseMessage HandleAssign(DemoResourceConfig config, string id, string? body)
     {
         var newAssignments = new JsonArray();
 
         if (ParseBody(body) is JsonObject obj)
         {
-            var assignmentsNode = (obj["assignments"] ?? obj["mobileAppAssignments"]) as JsonArray;
+            var assignmentsNode = (obj["assignments"] ?? obj["mobileAppAssignments"]
+                ?? obj["deviceManagementScriptAssignments"] ?? obj["deviceHealthScriptAssignments"]) as JsonArray;
             if (assignmentsNode != null)
             {
                 foreach (var entry in assignmentsNode)
