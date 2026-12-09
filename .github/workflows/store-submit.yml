@@ -89,7 +89,7 @@ jobs:
         # Partner Center. It does not commit/certify it - that's the next step - but it is not a no-op
         # either, which is why it's skipped entirely in a dry run rather than run with no further effect.
         if: ${{ !inputs.dry_run }}
-        run: msstore publish . -i "$env:UPLOAD_PATH" -id ${{ vars.STORE_APP_ID }} --noCommit
+        run: msstore publish . -i artifacts -id ${{ vars.STORE_APP_ID }} --noCommit
 
       - name: Commit the submission for certification
         if: ${{ !inputs.dry_run }}
