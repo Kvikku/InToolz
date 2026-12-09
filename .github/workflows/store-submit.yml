@@ -88,8 +88,28 @@ jobs:
         # Real side effect from here on: this uploads the package and updates the draft submission in
         # Partner Center. It does not commit/certify it - that's the next step - but it is not a no-op
         # either, which is why it's skipped entirely in a dry run rather than run with no further effect.
+        # --replacePackages: without it, msstore only replaces the first existing package with the same
+        # extension, so stale packages from old manual uploads silently stick around (this app's pending
+        # submission had nine of them, 1.0.10.0 through 1.8.0.0, none of which should still be there).
         if: ${{ !inputs.dry_run }}
-        run: msstore publish . -i artifacts -id ${{ vars.STORE_APP_ID }} --noCommit
+        run: msstore publish . -i artifacts -id ${{ vars.STORE_APP_ID }} --noCommit --replacePackages
+
+      - name: Verify the staged submission actually contains this version
+        # msstore publish reported success once before without the new package ever landing in the
+        # submission (root cause unconfirmed), and that went uncaught until a human checked Partner
+        # Center by hand after certification had already started. Check the pending draft's own content
+        # here instead of trusting the "success" exit code, and refuse to commit if it looks wrong.
+        if: ${{ !inputs.dry_run }}
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          $submissionJson = msstore submission get ${{ vars.STORE_APP_ID }}
+          Write-Host $submissionJson
+          if ($submissionJson -notmatch [regex]::Escape($env:VERSION)) {
+            throw "The staged submission does not appear to mention version $env:VERSION anywhere. Refusing to commit - check Partner Center before retrying."
+          }
+          Write-Host "Staged submission mentions $env:VERSION - proceeding to commit."
 
       - name: Commit the submission for certification
         if: ${{ !inputs.dry_run }}
