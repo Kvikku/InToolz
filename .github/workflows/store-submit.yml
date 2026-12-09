@@ -110,7 +110,10 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          $submissionJson = msstore submission get ${{ vars.STORE_APP_ID }}
+          # msstore submission get returns one PowerShell array element per output line; -match/-notmatch
+          # against an array filters element-wise instead of matching the whole text, so join it into a
+          # single string first or this check silently does the wrong thing (as it did the first time).
+          $submissionJson = (msstore submission get ${{ vars.STORE_APP_ID }}) -join "`n"
           Write-Host $submissionJson
           if ($submissionJson -notmatch [regex]::Escape($env:VERSION)) {
             throw "The staged submission does not appear to mention version $env:VERSION anywhere. Refusing to commit - check Partner Center before retrying."
