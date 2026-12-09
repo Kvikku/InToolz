@@ -91,8 +91,14 @@ jobs:
         # --replacePackages: without it, msstore only replaces the first existing package with the same
         # extension, so stale packages from old manual uploads silently stick around (this app's pending
         # submission had nine of them, 1.0.10.0 through 1.8.0.0, none of which should still be there).
+        #
+        # The positional path must be the .msixupload FILE itself, not a directory: msstore only
+        # recognizes a pre-built package by the file extension of the path it's given. Pointing it at a
+        # directory (or at ".") makes it treat that as a project root and try to build from source
+        # instead - confirmed by the previous attempt, which found "0 new packages" from -i/a directory
+        # and silently built something else from the checked-out repo to upload instead.
         if: ${{ !inputs.dry_run }}
-        run: msstore publish . -i artifacts -id ${{ vars.STORE_APP_ID }} --noCommit --replacePackages
+        run: msstore publish "$env:UPLOAD_PATH" -id ${{ vars.STORE_APP_ID }} --noCommit --replacePackages
 
       - name: Verify the staged submission actually contains this version
         # msstore publish reported success once before without the new package ever landing in the
