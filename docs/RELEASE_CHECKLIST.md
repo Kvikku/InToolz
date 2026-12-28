@@ -88,11 +88,13 @@ from 1.9:
       Decide for this release: x64-only again (`.github/RELEASE_GUIDE.md`, *Building it
       locally*), or the combined bundle if #176 has been fixed. Check which packages the
       Partner Center submission lists before committing it.
-- [ ] **Sideload certificate.** The sideload package is signed with a certificate
-      generated during the build, not the persistent one (see *Sideload signing
-      certificate* in `.github/RELEASE_GUIDE.md`). Confirm the attached `.cer` is the
-      certificate the `.msixbundle` is signed with, and don't promise "trust it once" in
-      the release notes.
+- [ ] **Sideload certificate, first release signed with the persistent one.** Up to
+      1.9.0.0 every build was signed with a certificate generated during the run (see
+      *Sideload signing certificate* in `.github/RELEASE_GUIDE.md`). The run summary
+      should now say the sideload package is signed with the persistent certificate, with
+      its expiry. Install the sideload zip over a 1.9.0.0 sideload install: trust the new
+      `.cer`, run `Install.ps1`, the app updates in place. The release notes tell sideload
+      users to trust the new `.cer` once.
 
 ## Previous release: 1.9.0.0
 
