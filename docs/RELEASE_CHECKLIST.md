@@ -78,11 +78,33 @@ is consented, how large tenants paginate, or how the packaged app behaves.
 - [ ] Confirm the attached release artifact matches what the release notes tell
       users to do with it
 
-## Current release: 1.9.0.0
+## Current release: next (not yet versioned)
+
+No version-specific checks yet; add them here as the release takes shape. Carried over
+from 1.9:
+
+- [ ] **Store package architecture.** Partner Center rejects the combined x64+ARM64
+      bundle (#176), so 1.9.0.0 went to the Store as an x64-only package built by hand.
+      Decide for this release: x64-only again (`.github/RELEASE_GUIDE.md`, *Building it
+      locally*), or the combined bundle if #176 has been fixed. Check which packages the
+      Partner Center submission lists before committing it.
+- [ ] **Sideload certificate.** The sideload package is signed with a certificate
+      generated during the build, not the persistent one (see *Sideload signing
+      certificate* in `.github/RELEASE_GUIDE.md`). Confirm the attached `.cer` is the
+      certificate the `.msixbundle` is signed with, and don't promise "trust it once" in
+      the release notes.
+
+## Previous release: 1.9.0.0
+
+Shipped 2026-12-09. Its boxes were never ticked in this file, so unticked means "not
+recorded", not "not done". Two things differed from the plan below: the Store submission
+was **x64-only**, because Partner Center rejected the combined x64+ARM64 bundle (#176),
+and the sideload package was signed with a certificate generated for that build rather
+than the persistent one.
 
 A backend and packaging release: the rename to InToolz, a native ARM64 build, and
 a rebuilt release pipeline. **No new Graph scope** (the scope lists are identical to
-1.8's), so there is no re-consent heads-up this time.
+1.8's), so there was no re-consent heads-up.
 
 ### The rename and the in-place upgrade — highest risk
 
@@ -160,7 +182,7 @@ covers all but the duplicates.
       `IntuneTools.exe`) and the zip is `InToolz_<version>_x64.zip`, so an AppLocker
       or Defender rule keyed on the old file name needs updating
 
-## Previous release: 1.8.0.0
+## Earlier release: 1.8.0.0
 
 Branch: `test/1.8-live-tenant-verification`
 

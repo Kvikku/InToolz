@@ -84,7 +84,9 @@ The workflow auto-generates "What's Changed" from merged PRs. For polished relea
 
 ## Microsoft Store package
 
-The GitHub release attaches self-contained zips (x64 and ARM64), a signed sideload package, and its certificate. The Store gets a different package, built from the same `InToolzPackaged` project. The release run builds all of it for you, so nobody builds packages by hand any more; uploading the Store package in Partner Center is still a manual step. The GitHub release and the Store submission are independent.
+The GitHub release attaches self-contained zips (x64 and ARM64), a signed sideload package, and its certificate. The Store gets a different package, built from the same `InToolzPackaged` project. The release run builds all of it for you; uploading the Store package in Partner Center is still a manual step (or `store-submit.yml`, below). The GitHub release and the Store submission are independent.
+
+> **Known problem (#176): the Store does not accept the combined bundle.** The `InToolz-store` artifact is one bundle holding an x64 and an ARM64 package, and Partner Center certification rejects it (`Failed to merge PRI file ... 80073B2F`, a known Windows App SDK issue). 1.9.0.0 reached the Store as an **x64-only** package built by hand (see *Building it locally*), so for now the Store listing is x64-only and ARM64 PCs get the native build only from the GitHub release. Until #176 is fixed, don't submit the `InToolz-store` artifact as it is. `store-submit.yml` would also refuse an x64-only package, because it runs the same `StorePackage.ps1` check, which expects both architectures.
 
 Every release run, dry runs included, produces three workflow artifacts:
 
@@ -110,9 +112,9 @@ Before the package can be uploaded, the run checks it (`.github/scripts/StorePac
 
 ### ARM64
 
-ARM64 is part of the same Store submission and package family, so ARM64 PCs get the native build as an ordinary update and existing x64 users are unaffected. The pipeline builds it on the x64 runner (a cross-build) and checks the result as described above. CI also builds the app and runs the whole unit-test suite natively on a `windows-11-arm` runner.
+ARM64 ships natively on GitHub but, until #176 is fixed, not through the Store: the Store listing is x64-only, so ARM64 PCs run that build under emulation, and the native build is the release's `InToolz_<version>_arm64.zip` or the sideload package. The pipeline builds ARM64 on the x64 runner (a cross-build) and checks the result as described above. CI also builds the app and runs the whole unit-test suite natively on a `windows-11-arm` runner.
 
-What none of that proves is that the app looks right and signs in on a real ARM64 PC. The sign-in risk is small, because nothing in it is architecture-specific: the app references only the core `Microsoft.Identity.Client` package, with no embedded-browser (WebView2) or Windows-broker support, so MSAL uses the system browser with a loopback (`http://localhost`) listener on every architecture ([MSAL.NET: using web browsers](https://learn.microsoft.com/entra/msal/dotnet/acquiring-tokens/using-web-browsers)). It is still worth one real check before the first ARM64 submission.
+What none of that proves is that the app looks right and signs in on a real ARM64 PC. The sign-in risk is small, because nothing in it is architecture-specific: the app references only the core `Microsoft.Identity.Client` package, with no embedded-browser (WebView2) or Windows-broker support, so MSAL uses the system browser with a loopback (`http://localhost`) listener on every architecture ([MSAL.NET: using web browsers](https://learn.microsoft.com/entra/msal/dotnet/acquiring-tokens/using-web-browsers)). It is still worth one real check before the first Store submission that includes ARM64.
 
 #### Checking a build on an ARM64 PC
 
@@ -127,11 +129,13 @@ The sideload package has the **same identity as the Store app**, so installing i
 
 ### Sideload signing certificate
 
-The sideload package is signed with a persistent self-signed certificate (`CN=548133C8-71E9-434E-BD81-2DCFE6F02BD1`, matching the app's `Publisher` — a signing certificate's subject must match the manifest's `Publisher` or the package won't validate). Because it's the same certificate on every release, users who installed one release only ever need to trust its `.cer` once.
+The sideload package is meant to be signed with a persistent self-signed certificate (`CN=548133C8-71E9-434E-BD81-2DCFE6F02BD1`, matching the app's `Publisher` — a signing certificate's subject must match the manifest's `Publisher` or the package won't validate), so that users who installed one release only ever need to trust its `.cer` once.
+
+> **Known problem: that is not what happens today.** Checked on 2026-12-28 against the 1.9.0.0 release: the `.cer` attached to it, the one inside the sideload zip and the signer of the `.msixbundle` are the same certificate (thumbprint `6D4D0597EE5BD4D80B6506DDC25B2B5EB2873F6D`), valid 2026-12-08 to 2027-12-09 and created during the release run. A run on `master` on 2026-11-03 produced a different one (`FD3C961CB96AA11140440293B1FB11FA017A5EC9`), also created during that run, although both runs logged "Signing with the persistent sideload certificate." So every build gets a certificate of its own, and the persistent one in the `release` environment (secrets set 2026-11-03) is decoded but never used to sign. The likely cause is `InToolzPackaged.wapproj`, which sets `AppxPackageSigningEnabled` to `false` and `GenerateTemporaryStoreCertificate` to `True`, so the `PackageCertificateKeyFile` and `PackageCertificatePassword` properties the release job passes are ignored; that is not confirmed. The `.cer` always matches the package it ships with, so an install still works, but there is no single certificate to trust once, and the release notes must not promise one.
 
 The certificate lives as two secrets, `SIDELOAD_CERT_PFX_BASE64` and `SIDELOAD_CERT_PASSWORD`, in the **`release`** GitHub Environment, which is restricted to deployments from `master` or a version tag (`*.*.*.*`). The `package` job only requests that environment on those refs (`environment: ${{ (github.ref_name == 'master' || github.ref_type == 'tag') && 'release' || '' }}`), so the secrets are never reachable from a feature branch, and a dry run from a branch falls back to a certificate generated for that build only — the same thing that happened before this certificate existed.
 
-The certificate itself (generated 2026-11-03, expires 2029-11-03) is **exportable**, so it can be rotated before it expires: generate a new one with the same `Subject`, export it to a `.pfx`, and overwrite the two secrets. The release after a rotation signs with the new certificate, and prior installs need to trust its new `.cer` once more — call that out in the release notes when it happens.
+The certificate itself (generated 2026-11-03; its expiry has not been verified) is **exportable**, so it can be rotated before it expires: generate a new one with the same `Subject`, export it to a `.pfx`, and overwrite the two secrets. Once signing really uses it, the release after a rotation signs with the new certificate, and prior installs need to trust its new `.cer` once more — call that out in the release notes when it happens.
 
 ### Building it locally
 
@@ -143,9 +147,11 @@ msbuild InToolzPackaged\InToolzPackaged.wapproj /restore /p:Configuration=Releas
 
 The result is `InToolzPackaged\AppPackages\InToolzPackaged_<version>_x64_ARM64_bundle.msixupload` (gitignored). `AppxAutoIncrementPackageRevision` must stay `False`: the Store reserves the last part of the version, so a `.1` means something auto-incremented it. `git status` should be clean afterwards.
 
+While #176 is open, the Store package is the same command with `"/p:AppxBundlePlatforms=x64"`, uploaded in Partner Center by hand (the result is named after the platforms it holds). `Test-StorePackage` in `.github/scripts/StorePackage.ps1` takes `-Architecture x64` if you want to check that package the way the release run checks the combined one.
+
 ## Submitting to the Microsoft Store
 
-`.github/workflows/store-submit.yml` submits an already-built `InToolz-store` artifact to Partner Center using the [Microsoft Store Developer CLI](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/overview) (`msstore`). It's deliberately independent of `release.yml`: the package is built once per release, and submitting it is a separate, re-runnable act — nothing is rebuilt or re-signed to submit it.
+`.github/workflows/store-submit.yml` submits an already-built `InToolz-store` artifact to Partner Center using the [Microsoft Store Developer CLI](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/overview) (`msstore`). It's deliberately independent of `release.yml`: the package is built once per release, and submitting it is a separate, re-runnable act — nothing is rebuilt or re-signed to submit it. Until #176 is fixed it can't submit what actually reaches the Store (an x64-only package); see *Microsoft Store package*.
 
 ```
 gh workflow run store-submit.yml -f run_id=<release run ID> -f version=<version> -f dry_run=false

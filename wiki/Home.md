@@ -36,7 +36,7 @@ Stage items for deletion and remove them in a single confirmed operation. Four w
 
 ### Rename with precision → [Renaming](Renaming)
 
-Apply consistent naming conventions across hundreds of items at once. Available modes: **Add Prefix**, **Remove Prefix**, **Add Suffix**, **Remove Suffix**, **Find & Replace**, and **Update Description**.
+Apply consistent naming conventions across hundreds of items at once. Available modes: **Add Prefix**, **Remove Prefix**, **Add Suffix**, **Remove Suffix**, **Find & Replace**, **Update Description**, and **Remove Description**.
 
 ### Back up and restore as JSON → [JSON Import / Export](JSON-Import-Export)
 
