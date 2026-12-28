@@ -282,7 +282,15 @@ jobs:
 
           $signingArgs = @()
           if ($env:PFX_PATH) {
-            $signingArgs = @("/p:PackageCertificateKeyFile=$env:PFX_PATH", "/p:PackageCertificatePassword=$env:CERT_PASSWORD")
+            # InToolzPackaged.wapproj sets GenerateTemporaryStoreCertificate=True and AppxPackageSigningEnabled=false.
+            # Left like that, a Store-upload build generates a disposable certificate, blanks
+            # PackageCertificateKeyFile and signs with the disposable one, so the persistent certificate was decoded
+            # above but never signed anything. These two put the persistent one in charge; the next step checks it.
+            $signingArgs = @(
+              '/p:GenerateTemporaryStoreCertificate=false',
+              '/p:AppxPackageSigningEnabled=true',
+              "/p:PackageCertificateKeyFile=$env:PFX_PATH",
+              "/p:PackageCertificatePassword=$env:CERT_PASSWORD")
           }
 
           $out = Join-Path $PWD 'AppPackages'
@@ -317,6 +325,52 @@ jobs:
             Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
           exit 0
 
+      - name: Verify the sideload signature
+        if: steps.cert.outputs.PFX_PATH != ''
+        shell: pwsh
+        env:
+          PFX_PATH: ${{ steps.cert.outputs.PFX_PATH }}
+          CERT_PASSWORD: ${{ secrets.SIDELOAD_CERT_PASSWORD }}
+        run: |
+          # Having decoded the persistent certificate says nothing about what signed the package: for a
+          # while every build signed with a certificate of its own while the log claimed otherwise (see the
+          # signing step above). So compare what is in the package with the certificate in the secret.
+          # Not softened in a dry run: a sideload package that is not signed with it breaks "trust it once".
+          $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]
+          $expected = $x509::new($env:PFX_PATH, $env:CERT_PASSWORD)
+          $folder = Get-ChildItem AppPackages -Directory -Filter '*_Test' | Select-Object -First 1
+          if (-not $folder) { throw 'The build produced no sideload folder.' }
+
+          $problems = @()
+          $bundle = Get-ChildItem $folder.FullName -Filter *.msixbundle | Select-Object -First 1
+          if (-not $bundle) {
+            $problems += 'The sideload folder has no .msixbundle.'
+          } else {
+            # Get-AuthenticodeSignature reports the bundle as not trusted on a runner that has not installed
+            # the certificate; only the signer matters here.
+            $signer = (Get-AuthenticodeSignature $bundle.FullName).SignerCertificate
+            if (-not $signer) { $problems += "$($bundle.Name) is not signed." }
+            elseif ($signer.Thumbprint -ne $expected.Thumbprint) { $problems += "$($bundle.Name) is signed by $($signer.Thumbprint), not the persistent certificate $($expected.Thumbprint)." }
+          }
+          $cer = Get-ChildItem $folder.FullName -Filter *.cer | Select-Object -First 1
+          if (-not $cer) {
+            $problems += 'The sideload folder has no certificate (.cer).'
+          } elseif ($x509::new($cer.FullName).Thumbprint -ne $expected.Thumbprint) {
+            $problems += "$($cer.Name) is not the persistent certificate $($expected.Thumbprint)."
+          }
+
+          if ($problems.Count -gt 0) {
+            foreach ($p in $problems) { Write-Host "::error::$p" }
+            "### Sideload signature check failed`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            $problems | ForEach-Object { "- $_" } | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            exit 1
+          }
+          $daysLeft = [int]($expected.NotAfter - [datetime]::UtcNow).TotalDays
+          if ($daysLeft -lt 60) { Write-Host "::warning::The persistent sideload certificate expires in $daysLeft days ($($expected.NotAfter.ToString('yyyy-MM-dd'))). See 'Sideload signing certificate' in .github/RELEASE_GUIDE.md to rotate it." }
+          "- The sideload package and its ``.cer`` are signed with the persistent certificate (thumbprint ``$($expected.Thumbprint)``, valid until $($expected.NotAfter.ToString('yyyy-MM-dd')))" |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          exit 0
+
       - name: Zip the sideload package
         id: sideload
         shell: pwsh
@@ -324,9 +378,9 @@ jobs:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
           # On master or a tag this is signed with the persistent certificate kept in the "release"
-          # environment (see the signing step above), so the certificate below is the same one across
+          # environment (checked in the step above), so the certificate below is the same one across
           # releases and users only ever need to trust it once. Elsewhere it's a certificate generated
-          # for this build only, as before.
+          # for this build only.
           $folder = Get-ChildItem AppPackages -Directory -Filter '*_Test' | Select-Object -First 1
           if (-not $folder) { throw 'The build produced no sideload folder.' }
           # One package for both architectures: Add-AppDevPackage.ps1 installs the one that matches the PC.
