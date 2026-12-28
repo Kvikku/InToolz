@@ -104,7 +104,7 @@ Once triggered the `release.yml` workflow will:
 2. Stamp the version into `InToolz.csproj` and `Package.appxmanifest` (idempotent if you already bumped).
 3. Build a self-contained release for x64 and for ARM64 (`dotnet publish`, one job per architecture; ARM64 is cross-built).
 4. Zip each output as `InToolz_<version>_x64.zip` and `InToolz_<version>_arm64.zip`.
-5. In parallel, build the Store upload package and a signed sideload package from `InToolzPackaged`, each holding both an x64 and an ARM64 package (workflow artifacts `InToolz-store`, `InToolz-sideload` and `InToolz-sideload-cert`), and check the Store package's identity, version and contents, including that each package's executable is built for its architecture. On `master` or a tag, the sideload package is signed with the persistent certificate kept in the `release` environment (see "Sideload signing certificate" in `.github/RELEASE_GUIDE.md`), so it's the same certificate release after release.
+5. In parallel, build the Store upload package and a signed sideload package from `InToolzPackaged`, each holding both an x64 and an ARM64 package (workflow artifacts `InToolz-store`, `InToolz-sideload` and `InToolz-sideload-cert`), and check the Store package's identity, version and contents, including that each package's executable is built for its architecture. The sideload package is meant to be signed with the persistent certificate kept in the `release` environment, but today every build is signed with a certificate generated during that build, so don't tell users it's the same certificate release after release (see "Sideload signing certificate" in `.github/RELEASE_GUIDE.md`).
 6. Commit the version bump back to `master` (no-op if already committed).
 7. Create a **draft** GitHub Release with:
    - Auto-generated "What's Changed" notes (from merged PRs since the last tag).
@@ -170,7 +170,7 @@ When asked to "create a release", "bump the version", or "prepare a new version"
 - [ ] Push to `master`
 - [ ] Instruct the user to trigger the release workflow (`gh workflow run release.yml -f version=<version>`)
 - [ ] Remind the user to review and publish the draft release on GitHub
-- [ ] Remind the user to submit the `InToolz-store` artifact to Partner Center, either via `gh workflow run store-submit.yml -f run_id=<release run ID> -f version=<version> -f dry_run=false` or by hand (see "Submitting to the Microsoft Store" in `.github/RELEASE_GUIDE.md`)
+- [ ] Remind the user about the Store submission. While issue #176 is open, Partner Center rejects the combined x64+ARM64 `InToolz-store` artifact, so the Store gets an x64-only package built by hand and `store-submit.yml` can't submit it; once #176 is fixed, submit the artifact via `gh workflow run store-submit.yml -f run_id=<release run ID> -f version=<version> -f dry_run=false` or by hand (see "Microsoft Store package" and "Submitting to the Microsoft Store" in `.github/RELEASE_GUIDE.md`)
 - [ ] Optionally: draft release-note highlights based on merged PRs since the last tag
 
 ---
@@ -184,7 +184,7 @@ A: The workflow auto-increments the *patch* segment from whatever is in `InToolz
 A: Only with auto-increment (no version given), where the workflow stamps the version itself. If you pass a version, `InToolz.csproj` at that commit must already say it, and the release stops otherwise — bump and merge first.
 
 **Q: What about the Microsoft Store submission?**
-A: The GitHub release and the Store submission are independent, and the GitHub zip is not what the Store receives — the Store package is built by the release run from the `InToolzPackaged` project (artifact `InToolz-store`). Submitting it is a separate, deliberately-triggered workflow (`store-submit.yml`): `gh workflow run store-submit.yml -f run_id=<release run ID> -f version=<version> -f dry_run=false`. It needs a human approval (the `store-submit` environment's required reviewer) before it can run at all, and `dry_run` defaults to `true`, so nothing reaches Partner Center by accident. See "Submitting to the Microsoft Store" in `.github/RELEASE_GUIDE.md`.
+A: The GitHub release and the Store submission are independent, and the GitHub zip is not what the Store receives — the Store package is built by the release run from the `InToolzPackaged` project (artifact `InToolz-store`). Submitting it is a separate, deliberately-triggered workflow (`store-submit.yml`): `gh workflow run store-submit.yml -f run_id=<release run ID> -f version=<version> -f dry_run=false`. It needs a human approval (the `store-submit` environment's required reviewer) before it can run at all, and `dry_run` defaults to `true`, so nothing reaches Partner Center by accident. Known problem (#176): Partner Center rejects the combined x64+ARM64 bundle, so until that is fixed the Store gets an x64-only package built by hand, which this workflow's package check refuses. See "Microsoft Store package" and "Submitting to the Microsoft Store" in `.github/RELEASE_GUIDE.md`.
 
 **Q: What if CI is failing on `master`?**
 A: Do not release. Fix CI first. The release workflow refuses to run when `ci.yml` has no successful run for the commit.

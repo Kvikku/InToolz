@@ -64,7 +64,7 @@ Import, assign, rename, clean up, and export Intune policies and profiles in bul
 
 ## Getting started
 
-1. **Install** — grab it from the [Microsoft Store](https://apps.microsoft.com/detail/9phqrcx3gkxd) or the [Releases page](https://github.com/Kvikku/InToolz/releases).
+1. **Install** — grab it from the [Microsoft Store](https://apps.microsoft.com/detail/9phqrcx3gkxd) or the [Releases page](https://github.com/Kvikku/InToolz/releases). On an ARM64 PC the Store currently has only the x64 build, which runs under emulation; for the native build, download the ARM64 zip from Releases.
 2. **Authenticate** — go to **Settings** and sign in to your **source** tenant. Sign in to a **destination** tenant too if you plan to import content between tenants. No tenant handy? Turn on **Demo Mode** in Settings to try InToolz against fake data instead.
 3. **Go** — pick an operation (Assignment, Manage Assignments, Import, Cleanup, Renaming, JSON, or Audit Log) and let InToolz do the heavy lifting.
 
